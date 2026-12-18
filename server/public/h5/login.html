@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN" data-i18n-title="loginTitle">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>登录 / 注册</title>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page auth-wrap">
+    <h1 class="auth-title" data-i18n="appName">小易全能视频下载器</h1>
+    <p class="auth-sub" data-i18n="authSub">登录后可购买会员、同步套餐额度</p>
+
+    <div class="tabs">
+      <button type="button" class="active" data-tab="login" data-i18n="login">登录</button>
+      <button type="button" data-tab="register" data-i18n="register">注册</button>
+    </div>
+
+    <div class="card-block" id="panel-login">
+      <div class="field">
+        <label data-i18n="email">邮箱</label>
+        <input id="login-email" data-i18n-placeholder="emailPlaceholder" placeholder="请输入邮箱" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label data-i18n="password">密码</label>
+        <input id="login-password" type="password" data-i18n-placeholder="passwordPlaceholder" placeholder="请输入密码" autocomplete="current-password" />
+      </div>
+      <button class="btn btn-primary" id="btn-login" type="button" data-i18n="login">登录</button>
+      <div class="hint" id="login-hint"></div>
+    </div>
+
+    <div class="card-block" id="panel-register" style="display:none">
+      <div class="field">
+        <label data-i18n="email">邮箱</label>
+        <input id="reg-email" data-i18n-placeholder="emailPlaceholder" placeholder="请输入邮箱" autocomplete="email" />
+      </div>
+      <div class="field">
+        <label data-i18n="password">密码</label>
+        <input id="reg-password" type="password" placeholder="至少 8 位，含字母和数字" />
+      </div>
+      <div class="field" id="reg-code-field" style="display:none">
+        <label data-i18n="code">验证码</label>
+        <div class="code-row">
+          <input id="reg-code" data-i18n-placeholder="codePlaceholder" placeholder="邮箱验证码" />
+          <button class="btn btn-ghost" id="btn-send-code" type="button" data-i18n="sendCode">发验证码</button>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btn-register" type="button" data-i18n="registerLogin">注册并登录</button>
+      <div class="hint" id="reg-hint"></div>
+    </div>
+  </div>
+  <script src="./js/bridge.js"></script>
+  <script>
+    XY.applyI18n(document)
+    let mailEnabled = false
+    let passwordPolicy = { minLength: 8, requireLetter: true, requireNumber: true }
+
+    function localPasswordError(password) {
+      if (!password || password.length < passwordPolicy.minLength) return XY.t('passwordMin', { n: passwordPolicy.minLength })
+      if (passwordPolicy.requireLetter && !/[A-Za-z]/.test(password)) return XY.t('passwordLetter')
+      if (passwordPolicy.requireNumber && !/\d/.test(password)) return XY.t('passwordNumber')
+      return ''
+    }
+
+    function passwordPlaceholder() {
+      const parts = [XY.t('atLeast', { n: passwordPolicy.minLength })]
+      if (passwordPolicy.requireLetter) parts.push(XY.t('withLetter'))
+      if (passwordPolicy.requireNumber) parts.push(XY.t('withNumber'))
+      return parts.join(XY.t('listSep'))
+    }
+
+    document.getElementById('reg-password').placeholder = passwordPlaceholder()
+
+    XY.request('/api/client/site').then(function (site) {
+      if (site && site.siteName && XY.lang() !== 'en') {
+        const title = document.querySelector('.auth-title')
+        if (title) title.textContent = site.siteName
+      }
+      mailEnabled = Boolean(site && site.mailEnabled && !site.registerWithoutCode)
+      if (site && site.registerEnabled === false) {
+        const regTab = document.querySelector('.tabs button[data-tab="register"]')
+        if (regTab) regTab.style.display = 'none'
+      }
+      if (site && site.passwordPolicy) passwordPolicy = site.passwordPolicy
+      const input = document.getElementById('reg-password')
+      if (input) input.placeholder = passwordPlaceholder()
+      document.getElementById('reg-code-field').style.display = mailEnabled ? 'block' : 'none'
+    }).catch(function () {})
+
+    const tabs = document.querySelectorAll('.tabs button')
+    const loginPanel = document.getElementById('panel-login')
+    const regPanel = document.getElementById('panel-register')
+    tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        tabs.forEach(function (item) { item.classList.remove('active') })
+        btn.classList.add('active')
+        const tab = btn.dataset.tab
+        loginPanel.style.display = tab === 'login' ? 'block' : 'none'
+        regPanel.style.display = tab === 'register' ? 'block' : 'none'
+      })
+    })
+
+    function finishAuth(email, data) {
+      XY.saveTokenLocal(data.accessToken)
+      XY.emitAuth({ accessToken: data.accessToken, email: email })
+    }
+
+    async function doLogin() {
+      const hint = document.getElementById('login-hint')
+      hint.className = 'hint'
+      hint.textContent = ''
+      const email = document.getElementById('login-email').value.trim()
+      const password = document.getElementById('login-password').value
+      if (!email || !password) {
+        hint.className = 'hint warn'
+        hint.textContent = XY.t('needEmailPassword')
+        return
+      }
+      try {
+        const data = await XY.request('/api/client/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            password: password,
+            deviceId: XY.deviceId(),
+            deviceName: XY.deviceName(),
+            platform: XY.qs('platform'),
+            appVersion: XY.qs('appVersion'),
+          }),
+        })
+        hint.textContent = XY.t('loginOk')
+        finishAuth(email, data)
+      } catch (e) {
+        hint.className = 'hint warn'
+        hint.textContent = e.message || XY.t('loginFail')
+      }
+    }
+
+    document.getElementById('btn-login').onclick = doLogin
+    document.getElementById('login-password').addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') doLogin()
+    })
+
+    document.getElementById('btn-send-code').onclick = async function () {
+      const hint = document.getElementById('reg-hint')
+      hint.className = 'hint'
+      hint.textContent = ''
+      try {
+        await XY.request('/api/client/auth/send-code', {
+          method: 'POST',
+          body: JSON.stringify({ email: document.getElementById('reg-email').value.trim() }),
+        })
+        hint.textContent = XY.t('codeSent')
+      } catch (e) {
+        hint.className = 'hint warn'
+        hint.textContent = e.message || XY.t('sendFail')
+      }
+    }
+
+    document.getElementById('btn-register').onclick = async function () {
+      const hint = document.getElementById('reg-hint')
+      hint.className = 'hint'
+      hint.textContent = ''
+      const email = document.getElementById('reg-email').value.trim()
+      const password = document.getElementById('reg-password').value
+      const problem = localPasswordError(password)
+      if (!email || problem) {
+        hint.className = 'hint warn'
+        hint.textContent = problem || XY.t('needEmail')
+        return
+      }
+      try {
+        await XY.request('/api/client/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            password: password,
+            code: document.getElementById('reg-code').value.trim(),
+          }),
+        })
+        const data = await XY.request('/api/client/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            password: password,
+            deviceId: XY.deviceId(),
+            deviceName: XY.deviceName(),
+            platform: XY.qs('platform'),
+            appVersion: XY.qs('appVersion'),
+          }),
+        })
+        hint.textContent = XY.t('registerOk')
+        finishAuth(email, data)
+      } catch (e) {
+        hint.className = 'hint warn'
+        hint.textContent = e.message || XY.t('registerFail')
+      }
+    }
+  </script>
+</body>
+</html>

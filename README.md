@@ -129,7 +129,7 @@ flowchart TB
 ### 目录结构（源码工程）
 
 ```text
-apps/
+xiaoyi_admin/
 ├── server/                 # API 服务（xiaoyi-server）
 │   ├── src/
 │   │   ├── index.ts        # HTTP 入口，监听端口
@@ -142,9 +142,11 @@ apps/
 │   │   └── h5/             # 账号相关 H5
 │   ├── config.example.json
 │   └── test/api.test.ts
-└── admin/                  # 管理后台前端（xiaoyi-admin）
-    ├── src/App.tsx         # 登录 + 各业务页
-    └── vite.config.ts      # base=/admin/，产物输出到 server/public/admin
+├── admin/                  # 管理后台前端（xiaoyi-admin）
+│   ├── src/App.tsx         # 登录 + 各业务页
+│   └── vite.config.ts      # base=/admin/，产物输出到 server/public/admin
+├── README.md
+└── README.en.md
 ```
 
 ### 数据模型要点
@@ -281,7 +283,7 @@ flowchart LR
 
 ### 配置
 
-复制 `apps/server/config.example.json` 为 `config.json`：
+复制 `server/config.example.json` 为 `server/config.json`：
 
 ```json
 {
@@ -301,7 +303,7 @@ flowchart LR
 ### 启动 API
 
 ```bash
-cd apps/server
+cd server
 npm install
 npm start
 # → http://127.0.0.1:3780
@@ -320,7 +322,7 @@ npm start
 ### 开发管理后台
 
 ```bash
-cd apps/admin
+cd admin
 npm install
 npm run dev
 # → http://127.0.0.1:5180/admin/  （Vite 代理 /api → 3780）
@@ -329,15 +331,15 @@ npm run dev
 构建并嵌入服务端静态目录：
 
 ```bash
-cd apps/admin
+cd admin
 npm run build
-# 产物输出到 apps/server/public/admin
+# 产物输出到 server/public/admin
 ```
 
 ### 运行测试
 
 ```bash
-cd apps/server
+cd server
 npm test
 ```
 
@@ -379,9 +381,9 @@ npm test
 
 ## 📦 部署说明
 
-1. 准备 MySQL，填写 `config.json`
-2. `apps/admin` 执行 `npm run build`，确保 `apps/server/public/admin` 有产物
-3. `apps/server` 执行 `npm start`（或用进程管理器托管 `node start.cjs`）
+1. 准备 MySQL，填写 `server/config.json`
+2. `admin` 执行 `npm run build`，确保 `server/public/admin` 有产物
+3. `server` 执行 `npm start`（或用进程管理器托管 `node start.cjs`）
 4. 反向代理将公网 HTTPS 域名转到服务端口（默认 `3780`）
 5. 后台「支付设置」填写 `notifyBaseUrl` 为公网 HTTPS 根地址
 6. 配置邮件 SMTP 后，再开启验证码注册 / 找回密码

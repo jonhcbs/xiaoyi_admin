@@ -129,7 +129,7 @@ flowchart TB
 ### Source layout
 
 ```text
-apps/
+xiaoyi_admin/
 ├── server/                 # API service (xiaoyi-server)
 │   ├── src/
 │   │   ├── index.ts        # HTTP entry
@@ -142,9 +142,11 @@ apps/
 │   │   └── h5/             # Account H5
 │   ├── config.example.json
 │   └── test/api.test.ts
-└── admin/                  # Admin frontend (xiaoyi-admin)
-    ├── src/App.tsx         # Login + feature pages
-    └── vite.config.ts      # base=/admin/, outDir → server/public/admin
+├── admin/                  # Admin frontend (xiaoyi-admin)
+│   ├── src/App.tsx         # Login + feature pages
+│   └── vite.config.ts      # base=/admin/, outDir → server/public/admin
+├── README.md
+└── README.en.md
 ```
 
 ### Data model highlights
@@ -281,7 +283,7 @@ Notes:
 
 ### Configuration
 
-Copy `apps/server/config.example.json` to `config.json`:
+Copy `server/config.example.json` to `server/config.json`:
 
 ```json
 {
@@ -301,7 +303,7 @@ Env overrides: `PORT`, `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD
 ### Start the API
 
 ```bash
-cd apps/server
+cd server
 npm install
 npm start
 # → http://127.0.0.1:3780
@@ -320,7 +322,7 @@ First boot creates tables and seeds data. Default admin:
 ### Develop the admin UI
 
 ```bash
-cd apps/admin
+cd admin
 npm install
 npm run dev
 # → http://127.0.0.1:5180/admin/  (Vite proxies /api → :3780)
@@ -329,15 +331,15 @@ npm run dev
 Build into the server static folder:
 
 ```bash
-cd apps/admin
+cd admin
 npm run build
-# output → apps/server/public/admin
+# output → server/public/admin
 ```
 
 ### Tests
 
 ```bash
-cd apps/server
+cd server
 npm test
 ```
 
@@ -379,9 +381,9 @@ npm test
 
 ## 📦 Deployment
 
-1. Provision MySQL and fill `config.json`
-2. Run `npm run build` in `apps/admin` so `apps/server/public/admin` exists
-3. Start `apps/server` (`npm start` or process manager on `node start.cjs`)
+1. Provision MySQL and fill `server/config.json`
+2. Run `npm run build` in `admin` so `server/public/admin` exists
+3. Start `server` (`npm start` or process manager on `node start.cjs`)
 4. Reverse-proxy public HTTPS to the service port (default `3780`)
 5. Set payment `notifyBaseUrl` to the public HTTPS origin
 6. Configure SMTP before enabling code-based register / password reset

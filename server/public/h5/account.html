@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN" data-i18n-title="accountTitle">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>账号</title>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div class="card" id="account-card">
+      <div class="row"><div class="label" data-i18n="email">邮箱</div><div class="value" id="v-email">-</div></div>
+      <div class="row"><div class="label" data-i18n="payPlan">支付套餐</div><div class="value" id="v-plan">-</div></div>
+      <div class="row"><div class="label" data-i18n="planStatus">套餐状态</div><div class="value" id="v-status">-</div></div>
+      <div class="row"><div class="label" data-i18n="validUntil">有效期至</div><div class="value" id="v-expire">-</div></div>
+      <div class="row"><div class="label" data-i18n="remainTime">剩余时长</div><div class="value" id="v-remain">-</div></div>
+      <div class="row"><div class="label" data-i18n="deviceCap">设备上限</div><div class="value" id="v-devices">-</div></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-buy" type="button" data-i18n="buy">购买 / 续费套餐</button>
+      <button class="btn btn-ghost" id="btn-refresh" type="button" data-i18n="refresh">刷新状态</button>
+      <button class="btn btn-ghost" id="btn-logout" type="button" data-i18n="logout">退出登录</button>
+    </div>
+    <div class="card-block" style="margin-top:14px">
+      <h3 class="section-title"><span class="icon">机</span><span data-i18n="myDevices">我的设备</span></h3>
+      <p class="desc" id="device-meta" data-i18n="loading">加载中…</p>
+      <div class="device-list" id="device-list"></div>
+      <button class="btn btn-ghost" id="btn-refresh-devices" type="button" data-i18n="refreshDevices" style="margin-top:10px">刷新设备列表</button>
+    </div>
+    <div class="card-block" style="margin-top:14px">
+      <h3 class="section-title"><span class="icon">人</span><span data-i18n="referral">推荐有礼</span></h3>
+      <p class="desc" data-i18n="referralDesc">把推荐码分享给朋友，TA 注册成功后双方可获得试用加时（具体规则以官方说明为准）。</p>
+      <div class="row" style="padding:0;border:none">
+        <div class="label" data-i18n="myCode">我的推荐码</div>
+        <div class="code-box" id="v-ref" title="点击复制">------</div>
+      </div>
+    </div>
+    <div class="hint" id="page-hint"></div>
+  </div>
+
+  <div class="mask" id="mask-plans">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <h3 data-i18n="choosePlan">选择套餐</h3>
+          <p data-i18n="payHint">支付成功后自动开通 / 续期</p>
+        </div>
+        <button class="sheet-close" type="button" data-close="mask-plans">×</button>
+      </div>
+      <div class="plan-list" id="plan-list"></div>
+      <div class="pay-block">
+        <div class="pay-label" data-i18n="payMethod">支付方式</div>
+        <div class="pay-methods" id="method-list" role="radiogroup"></div>
+      </div>
+      <p class="hint warn" id="pay-error"></p>
+      <button class="btn btn-primary" id="btn-go-pay" type="button" data-i18n="goPay">去支付</button>
+    </div>
+  </div>
+
+  <div class="mask" id="mask-pay">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <h3 data-i18n="payTitle">扫码支付</h3>
+          <p data-i18n="payAfter">付款后自动延长会员权益</p>
+        </div>
+        <button class="sheet-close" type="button" data-close="mask-pay">×</button>
+      </div>
+      <div class="pay-panel">
+        <div class="pay-amount" id="pay-amount">¥ --</div>
+        <div class="pay-tip" data-i18n="scanTip">请使用对应 App 扫一扫完成支付</div>
+        <div class="pay-qr" id="pay-qr" data-i18n="qrMaking">生成中…</div>
+        <div class="pay-channel" id="pay-channel">-</div>
+        <div class="pay-wait"><span class="spinner"></span><span id="pay-wait-text" data-i18n="waitingPay">等待付款</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/bridge.js"></script>
+  <script>XY.applyI18n(document)</script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <script>
+    let selectedPlan = ''
+    let selectedChannel = ''
+    let methods = []
+    let poll = 0
+    let payingOrderId = ''
+
+    function goLogin() {
+      const url = new URL('./login.html', window.location.href)
+      const current = new URL(window.location.href)
+      current.searchParams.delete('token')
+      url.search = current.search
+      window.location.href = url.toString()
+    }
+
+    function setHint(text, warn) {
+      const el = document.getElementById('page-hint')
+      el.className = warn ? 'hint warn' : 'hint'
+      el.textContent = text || ''
+    }
+
+    function showMask(id, on) {
+      document.getElementById(id).classList.toggle('show', on)
+    }
+
+    function drawQr(text) {
+      const box = document.getElementById('pay-qr')
+      box.innerHTML = ''
+      if (!text) {
+        box.textContent = XY.t('noQr')
+        return
+      }
+      if (window.QRCode && QRCode.toCanvas) {
+        const canvas = document.createElement('canvas')
+        box.appendChild(canvas)
+        QRCode.toCanvas(canvas, text, { width: 200, margin: 1 }, function (err) {
+          if (err) box.textContent = text
+        })
+        return
+      }
+      const img = document.createElement('img')
+      img.alt = 'qr'
+      img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(text)
+      box.appendChild(img)
+    }
+
+    function planActive(me) {
+      if (!me.plan || me.plan.code === 'free') return false
+      if (!me.expireAt) return true
+      const at = Date.parse(me.expireAt)
+      return !Number.isNaN(at) && at > Date.now()
+    }
+
+    function remainText(me) {
+      if (!planActive(me)) return '-'
+      if (!me.expireAt) return XY.t('lifetime')
+      const days = Math.max(0, Math.ceil((Date.parse(me.expireAt) - Date.now()) / 86400000))
+      return XY.t('days', { n: days })
+    }
+
+    function referralCode(userId) {
+      if (!userId) return '------'
+      let hash = 0
+      for (let i = 0; i < userId.length; i += 1) hash = ((hash << 5) - hash) + userId.charCodeAt(i)
+      const raw = Math.abs(hash).toString(36).toUpperCase() + String(userId).slice(-4).toUpperCase()
+      return raw.replace(/[^A-Z0-9]/g, '').slice(0, 8).padEnd(8, 'X')
+    }
+
+    function shortId(id) {
+      const text = String(id || '')
+      if (text.length <= 12) return text
+      return text.slice(0, 6) + '...' + text.slice(-4)
+    }
+
+    function renderDevices(summary) {
+      const list = document.getElementById('device-list')
+      const meta = document.getElementById('device-meta')
+      const devices = (summary && summary.devices) || []
+      const limit = (summary && summary.deviceLimit) || ((summary && summary.used) || 0)
+      const used = summary && summary.used != null ? summary.used : devices.length
+      meta.textContent = XY.t('deviceMeta', { used: used, limit: limit })
+      document.getElementById('v-devices').textContent = XY.t('deviceUnit', { used: used, limit: limit })
+      list.innerHTML = ''
+      if (!devices.length) {
+        list.innerHTML = '<div class="device-meta"></div>'
+        list.querySelector('.device-meta').textContent = XY.t('noDevices')
+        return
+      }
+      const currentId = XY.deviceId()
+      devices.forEach(function (device) {
+        const item = document.createElement('div')
+        const isCurrent = device.deviceId === currentId
+        item.className = 'device-item' + (isCurrent ? ' current' : '')
+        const info = document.createElement('div')
+        info.className = 'info'
+        const name = document.createElement('div')
+        name.className = 'name'
+        name.textContent = (device.name || XY.t('unnamed')) + (isCurrent ? XY.t('thisDevice') : '')
+        const sub = document.createElement('div')
+        sub.className = 'sub'
+        sub.textContent = 'ID ' + shortId(device.deviceId) + ' · ' + XY.t('recent') + ' ' + (device.lastSeenAt ? XY.fmtTime(device.lastSeenAt) : '-')
+        info.appendChild(name)
+        info.appendChild(sub)
+        item.appendChild(info)
+        if (!isCurrent) {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'btn-danger'
+          button.textContent = XY.t('remove')
+          button.onclick = function () { removeDevice(device.id) }
+          item.appendChild(button)
+        }
+        list.appendChild(item)
+      })
+    }
+
+    async function loadDevices() {
+      try {
+        renderDevices(await XY.request('/api/client/devices', { headers: XY.authHeaders() }))
+      } catch (e) {
+        document.getElementById('device-meta').textContent = e.message || XY.t('devicesFail')
+      }
+    }
+
+    async function removeDevice(id) {
+      if (!confirm(XY.t('removeConfirm'))) return
+      try {
+        renderDevices(await XY.request('/api/client/devices/' + encodeURIComponent(id), { method: 'DELETE', headers: XY.authHeaders() }))
+        XY.toast(XY.t('removed'))
+      } catch (e) {
+        XY.toast(e.message || XY.t('removeFail'))
+      }
+    }
+
+    async function load() {
+      if (!XY.getToken()) {
+        goLogin()
+        return
+      }
+      try {
+        const me = await XY.request('/api/client/me', { headers: XY.authHeaders() })
+        const active = planActive(me)
+        document.getElementById('v-email').textContent = me.email || '-'
+        document.getElementById('v-plan').textContent = XY.labelOf((me.plan && me.plan.name) || '-')
+        const status = document.getElementById('v-status')
+        status.textContent = active ? XY.t('statusOn') : XY.t('statusOff')
+        status.className = 'value ' + (active ? 'status-on' : 'status-off')
+        document.getElementById('v-expire').textContent = me.expireAt ? XY.fmtTime(me.expireAt) : XY.t('lifetimeValid')
+        document.getElementById('v-remain').textContent = remainText(me)
+        const limit = (me.plan && me.plan.deviceLimit) || 0
+        document.getElementById('v-devices').textContent = XY.t('deviceUnit', { used: me.devices, limit: limit })
+        document.getElementById('v-ref').textContent = referralCode(me.id)
+        await loadDevices()
+      } catch (e) {
+        if (e.status === 401) goLogin()
+        else setHint(e.message || XY.t('loadFail'), true)
+      }
+    }
+
+    function planMeta(plan) {
+      const bits = [plan.isLifetime || !plan.durationDays ? XY.t('lifetime') : XY.t('days', { n: plan.durationDays })]
+      const tags = (Array.isArray(plan.features) ? plan.features : []).map(function (tag) { return XY.labelOf(tag) })
+      if (tags.length) bits.push(tags.join(XY.t('tagSep')))
+      return bits.join(' · ')
+    }
+
+    async function openPlans() {
+      setHint('')
+      const list = document.getElementById('plan-list')
+      list.textContent = XY.t('loading')
+      showPayError('')
+      showMask('mask-plans', true)
+      try {
+        const plans = await XY.request('/api/client/plans')
+        list.innerHTML = ''
+        if (!plans.length) {
+          list.textContent = XY.t('noPlans')
+          return
+        }
+        selectedPlan = plans[0].code
+        plans.forEach(function (plan) {
+          const card = document.createElement('button')
+          card.type = 'button'
+          card.className = 'plan-card' + (plan.code === selectedPlan ? ' active' : '')
+          card.innerHTML = '<div class="top"><div class="name"></div><div class="price"></div></div><div class="meta"></div>'
+          card.querySelector('.name').textContent = XY.labelOf(plan.name)
+          card.querySelector('.price').textContent = XY.yuan(plan.priceCent)
+          card.querySelector('.meta').textContent = planMeta(plan)
+          card.onclick = function () {
+            selectedPlan = plan.code
+            list.querySelectorAll('.plan-card').forEach(function (item) { item.classList.remove('active') })
+            card.classList.add('active')
+          }
+          list.appendChild(card)
+        })
+      } catch (e) {
+        list.textContent = e.message || XY.t('plansFail')
+      }
+    }
+
+    async function loadMethods() {
+      const data = await XY.request('/api/client/payments/methods')
+      methods = (data && data.methods) || []
+      if (!methods.some(function (item) { return item.channel === selectedChannel })) {
+        selectedChannel = methods[0] ? methods[0].channel : ''
+      }
+      renderMethods()
+    }
+
+    function payIcon(channel) {
+      if (channel === 'alipay') {
+        return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.4224 15.3576C17.5929 14.2048 15.3667 13.5176 14.744 13.296C15.312 12.32 15.768 11.2 16.064 9.976H12.8V8.872H16.8V8.192H12.8V6.344H11.264C10.984 6.344 10.952 6.592 10.952 6.592V8.184H7.2V8.864H10.952V9.968H7.88V10.584H14.104C13.88 11.36 13.576 12.096 13.216 12.76C11.808 12.296 11.024 11.976 9.304 11.816C6.048 11.504 5.296 13.296 5.176 14.392C5 16.064 6.48 17.424 8.688 17.424C10.896 17.424 12.368 16.4 13.768 14.704C14.9346 15.2619 17.1059 16.2293 20.2819 17.6062C18.4835 20.2577 15.4452 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 13.1778 21.7964 14.3081 21.4224 15.3576ZM8.432 16.368C6.096 16.368 5.728 14.888 5.848 14.272C5.968 13.656 6.648 12.856 7.952 12.856C9.448 12.856 10.784 13.24 12.392 14.016C11.256 15.496 9.872 16.368 8.432 16.368Z"></path></svg>'
+      }
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.27099 14.6689C8.9532 14.8312 8.56403 14.7122 8.39132 14.4L8.3477 14.3054L6.53019 10.3069C6.52269 10.2588 6.52269 10.2097 6.53019 10.1615C6.53017 10.0735 6.56564 9.98916 6.62857 9.9276C6.6915 9.86603 6.7766 9.83243 6.86462 9.83438C6.93567 9.83269 7.00508 9.85582 7.06091 9.89981L9.24191 11.4265C9.40329 11.5346 9.59293 11.5928 9.78716 11.5937C9.90424 11.5945 10.0203 11.5723 10.1289 11.5283L20.176 7.02816C18.091 4.72544 15.1103 3.43931 12.0045 3.5022C6.4793 3.5022 2.00098 7.23172 2.00098 11.87C2.06681 14.4052 3.35646 16.7515 5.4615 18.1658C5.6878 18.3326 5.78402 18.6241 5.70141 18.8928L5.25067 20.594C5.22336 20.6714 5.20625 20.7521 5.19978 20.8339C5.19777 20.9232 5.23236 21.0094 5.29552 21.0726C5.35868 21.1358 5.44491 21.1703 5.5342 21.1684C5.60098 21.1645 5.66583 21.1445 5.72322 21.1102L7.90423 19.8452C8.06383 19.7467 8.2474 19.6939 8.43494 19.6925C8.53352 19.6923 8.63157 19.707 8.72574 19.7361C9.78781 20.0363 10.8863 20.188 11.99 20.1869C17.5152 20.1869 22.001 16.4574 22.001 11.8554C22.0108 10.4834 21.6301 9.13687 20.903 7.97326L9.35096 14.6253L9.27099 14.6689Z"></path></svg>'
+    }
+
+    function renderMethods() {
+      const box = document.getElementById('method-list')
+      const button = document.getElementById('btn-go-pay')
+      box.innerHTML = ''
+      if (!methods.length) {
+        box.innerHTML = '<div class="desc"></div>'
+        box.querySelector('.desc').textContent = XY.t('noMethods')
+        if (button) button.disabled = true
+        return
+      }
+      if (button) button.disabled = false
+      methods.forEach(function (method) {
+        const row = document.createElement('button')
+        const selected = method.channel === selectedChannel
+        row.type = 'button'
+        row.className = 'pay-method ' + method.channel + (selected ? ' active' : '')
+        row.setAttribute('role', 'radio')
+        row.setAttribute('aria-checked', selected ? 'true' : 'false')
+        row.innerHTML = payIcon(method.channel) + '<span></span>'
+        row.querySelector('span').textContent = XY.labelOf(method.title)
+        row.onclick = function () {
+          selectedChannel = method.channel
+          renderMethods()
+        }
+        box.appendChild(row)
+      })
+    }
+
+    function showPayWait(seconds) {
+      const remain = Math.max(0, Number(seconds) || 0)
+      const text = String(Math.floor(remain / 60)).padStart(2, '0') + ':' + String(remain % 60).padStart(2, '0')
+      document.getElementById('pay-wait-text').textContent = XY.t('waitingCountdown', { time: text })
+    }
+
+    function stopPayPoll() {
+      if (poll) clearInterval(poll)
+      poll = 0
+    }
+
+    function startPayPoll(orderId) {
+      payingOrderId = orderId
+      stopPayPoll()
+      poll = setInterval(async function () {
+        try {
+          const row = await XY.request('/api/client/orders/' + orderId, { headers: XY.authHeaders() })
+          if (payingOrderId !== orderId) return
+          if (row.status === 'paid') {
+            stopPayPoll()
+            document.getElementById('pay-wait-text').textContent = XY.t('payOk')
+            XY.toast(XY.t('payOkToast'))
+            XY.emitRefresh()
+            showMask('mask-pay', false)
+            load()
+            return
+          }
+          if (row.status === 'expired' || row.status === 'closed') {
+            stopPayPoll()
+            document.getElementById('pay-wait-text').textContent = XY.t('orderExpired')
+            XY.toast(XY.t('orderExpired'))
+            return
+          }
+          showPayWait(row.remainSeconds)
+        } catch (e) {}
+      }, 2500)
+    }
+
+    function showPayError(message) {
+      const line = document.getElementById('pay-error')
+      if (line) line.textContent = message || ''
+      if (message) XY.toast(message)
+    }
+
+    async function goPay() {
+      if (!selectedPlan || !selectedChannel) return
+      const button = document.getElementById('btn-go-pay')
+      button.disabled = true
+      showPayError('')
+      try {
+        const order = await XY.request('/api/client/orders', {
+          method: 'POST',
+          headers: XY.authHeaders(),
+          body: JSON.stringify({ plan: selectedPlan, channel: selectedChannel }),
+        })
+        document.getElementById('pay-amount').textContent = XY.yuan(order.amountCent)
+        document.getElementById('pay-channel').textContent = XY.labelOf(order.title || '') || (selectedChannel === 'wechat' ? XY.t('wechat') : XY.t('alipay'))
+        drawQr(order.qrContent || order.code || '')
+        showPayWait(order.remainSeconds)
+        showMask('mask-plans', false)
+        showMask('mask-pay', true)
+        startPayPoll(order.id)
+      } catch (e) {
+        showPayError(e.message || XY.t('orderFail'))
+      } finally {
+        button.disabled = !methods.length
+      }
+    }
+
+    document.getElementById('btn-buy').onclick = function () {
+      loadMethods().catch(function (error) { setHint(error.message || XY.t('methodsFail'), true) })
+      openPlans()
+    }
+    document.getElementById('btn-go-pay').onclick = goPay
+    document.getElementById('btn-refresh').onclick = function () {
+      XY.emitRefresh()
+      load()
+    }
+    document.getElementById('btn-refresh-devices').onclick = loadDevices
+    document.getElementById('v-ref').onclick = async function () {
+      const text = document.getElementById('v-ref').textContent
+      try {
+        await navigator.clipboard.writeText(text)
+        XY.toast(XY.t('codeCopied'))
+      } catch (e) {
+        XY.toast(text)
+      }
+    }
+    document.getElementById('btn-logout').onclick = function () {
+      sessionStorage.removeItem('xiaoyi_access_token')
+      XY.emitLogout()
+    }
+    document.querySelectorAll('[data-close]').forEach(function (button) {
+      button.onclick = function () {
+        if (button.dataset.close === 'mask-pay') {
+          payingOrderId = ''
+          stopPayPoll()
+        }
+        showMask(button.dataset.close, false)
+      }
+    })
+    load()
+  </script>
+</body>
+</html>
