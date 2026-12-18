@@ -28,7 +28,7 @@
 
 - **客户端 API**：注册 / 登录、会员权益、设备绑定、用量统计、套餐购买、版本检查、运行配置
 - **管理后台**：用户与会员运营、套餐与支付配置、客户端发版、站点 / 邮件 / 密码策略、审计日志
-- **支付回调**：对接 XorPay / V免签（VMQ），完成订单核销与会员开通
+- **支付回调**：对接微信和支付宝支付，完成订单核销与会员开通
 
 | 项 | 说明 |
 |---|---|
@@ -54,7 +54,7 @@
 - 📈 **仪表盘**：用户数、今日注册、有效会员、即将到期、今日成交额
 - 👤 **用户管理**：搜索、启停账号、重置密码、设备列表增删改
 - 💎 **会员运营**：套餐 CRUD、手工开通 / 取消会员
-- 💰 **支付设置**：通道开关、XorPay / VMQ 凭证、回调公网地址、订单超时
+- 💰 **支付设置**：微信 / 支付宝通道开关与商户凭证、回调公网地址、订单超时
 - 🧾 **订单与审计**：支付订单查询、管理员操作审计
 - ⚙️ **系统设置**：站点名、邮件 SMTP、密码策略、会员试用策略、客户端版本与配置
 
@@ -77,7 +77,7 @@
 | 数据库 | MySQL 8（`mysql2` 连接池） |
 | 管理前端 | React 19 + Ant Design 6 + Vite 7 |
 | 安全 | scrypt 密码哈希 · HMAC 签名 Token |
-| 支付 | XorPay · V免签（VMQ） |
+| 支付 | 微信支付 · 支付宝 |
 | 客户端消费方 | Electron 桌面端（独立工程） |
 
 ### 整体架构
@@ -107,8 +107,8 @@ flowchart TB
   end
 
   subgraph Third["第三方"]
-    XorPay["XorPay"]
-    VMQ["V免签 VMQ"]
+    WeChat["微信支付"]
+    Alipay["支付宝"]
     SMTP["邮件 SMTP"]
   end
 
@@ -118,10 +118,10 @@ flowchart TB
   ClientAPI --> MySQL
   AdminAPI --> MySQL
   PayNotify --> MySQL
-  ClientAPI --> XorPay
-  ClientAPI --> VMQ
-  PayNotify --> XorPay
-  PayNotify --> VMQ
+  ClientAPI --> WeChat
+  ClientAPI --> Alipay
+  PayNotify --> WeChat
+  PayNotify --> Alipay
   ClientAPI --> SMTP
   AdminAPI --> SMTP
 ```
@@ -136,7 +136,7 @@ xiaoyi_admin/
 │   │   ├── app.ts          # 路由、业务、鉴权、支付闭环
 │   │   ├── db.ts           # MySQL、建表、种子数据、settings
 │   │   ├── crypto.ts       # 密码哈希 / Token 签名校验
-│   │   └── pay.ts          # XorPay / VMQ 下单与验签
+│   │   └── pay.ts          # 微信 / 支付宝下单与验签
 │   ├── public/
 │   │   ├── admin/          # 管理后台构建产物
 │   │   └── h5/             # 账号相关 H5
@@ -221,7 +221,7 @@ sequenceDiagram
 sequenceDiagram
   participant App as 桌面端
   participant API as /api/client
-  participant Pay as XorPay / VMQ
+  participant Pay as 微信 / 支付宝
   participant Notify as /api/pay/notify
   participant DB as MySQL
 
@@ -237,8 +237,8 @@ sequenceDiagram
 ```
 
 要点：
-1. 微信 / 支付宝各自映射到启用的 provider（`xorpay` 或 `vmq`）
-2. `notifyBaseUrl` 必须是公网可达地址，否则第三方拒单
+1. 客户端按通道选择微信或支付宝下单，后台可分别启用 / 配置
+2. `notifyBaseUrl` 必须是公网可达地址，否则支付回调无法到达
 3. 同用户同套餐同通道的有效 pending 订单可复用二维码，过期后作废重建
 4. 支付成功按套餐时长叠加 / 切换会员，并写审计无关的业务落库
 
@@ -374,8 +374,7 @@ npm test
 
 | 路径 | 说明 |
 |---|---|
-| `POST /api/pay/notify/xorpay` | XorPay 异步通知 |
-| `GET|POST /api/pay/notify/vmq` | V免签异步通知 |
+| `/api/pay/notify/**` | 微信 / 支付宝异步通知（验签后开通会员） |
 
 ---
 
@@ -403,7 +402,7 @@ npm test
 1. **单进程同源**：桌面端、管理后台、H5、支付回调共用一个 Node 服务，降低部署面。
 2. **配置驱动运营**：套餐、支付、发版、邮件、试用策略全部进库，后台可改，客户端热读。
 3. **权益中心化**：`summary(userId)` 统一计算计划、到期、设备占用与今日用量，避免多端口径不一致。
-4. **支付可插拔**：通道（微信 / 支付宝）与 provider（XorPay / VMQ）解耦，后台可切换。
+4. **支付通道可配置**：微信 / 支付宝可分别启用，商户凭证与回调地址后台可改。
 5. **安全分层**：用户 / 管理员 Token 分密钥；密码 scrypt；敏感字段回显脱敏；关键后台动作写审计。
 
 ---

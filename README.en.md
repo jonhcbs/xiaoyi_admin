@@ -28,7 +28,7 @@ This repository documents the **process flows and technical architecture** of th
 
 - **Client API** — register / login, membership entitlements, device binding, usage metering, plan purchase, update checks, remote config
 - **Admin console** — user & membership ops, plans & payment settings, client releases, site / mail / password policy, audit logs
-- **Payment webhooks** — XorPay / VMQ callbacks to settle orders and grant membership
+- **Payment webhooks** — WeChat Pay and Alipay callbacks to settle orders and grant membership
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ This repository documents the **process flows and technical architecture** of th
 - 📈 **Dashboard** — users, registrations today, active members, expiring soon, paid amount today
 - 👤 **Users** — search, enable / disable, reset password, device CRUD
 - 💎 **Membership ops** — plan CRUD, manual grant / cancel
-- 💰 **Payment settings** — channel toggles, XorPay / VMQ credentials, public notify base URL, order TTL
+- 💰 **Payment settings** — WeChat / Alipay channel toggles & merchant credentials, public notify base URL, order TTL
 - 🧾 **Orders & audit** — payment order lookup, admin action audit trail
 - ⚙️ **System settings** — site name, SMTP, password policy, trial policy, client version & config
 
@@ -77,7 +77,7 @@ This repository documents the **process flows and technical architecture** of th
 | Database | MySQL 8 (`mysql2` pool) |
 | Admin UI | React 19 + Ant Design 6 + Vite 7 |
 | Security | scrypt password hashing · HMAC-signed tokens |
-| Payments | XorPay · VMQ |
+| Payments | WeChat Pay · Alipay |
 | Consumer | Electron desktop app (separate project) |
 
 ### System diagram
@@ -107,8 +107,8 @@ flowchart TB
   end
 
   subgraph Third["Third parties"]
-    XorPay["XorPay"]
-    VMQ["VMQ"]
+    WeChat["WeChat Pay"]
+    Alipay["Alipay"]
     SMTP["SMTP"]
   end
 
@@ -118,10 +118,10 @@ flowchart TB
   ClientAPI --> MySQL
   AdminAPI --> MySQL
   PayNotify --> MySQL
-  ClientAPI --> XorPay
-  ClientAPI --> VMQ
-  PayNotify --> XorPay
-  PayNotify --> VMQ
+  ClientAPI --> WeChat
+  ClientAPI --> Alipay
+  PayNotify --> WeChat
+  PayNotify --> Alipay
   ClientAPI --> SMTP
   AdminAPI --> SMTP
 ```
@@ -136,7 +136,7 @@ xiaoyi_admin/
 │   │   ├── app.ts          # Routes, business logic, auth, payments
 │   │   ├── db.ts           # MySQL, schema, seeds, settings
 │   │   ├── crypto.ts       # Password hash / token sign & verify
-│   │   └── pay.ts          # XorPay / VMQ create & verify
+│   │   └── pay.ts          # WeChat / Alipay create & verify
 │   ├── public/
 │   │   ├── admin/          # Built admin SPA
 │   │   └── h5/             # Account H5
@@ -221,7 +221,7 @@ Notes:
 sequenceDiagram
   participant App as Desktop
   participant API as /api/client
-  participant Pay as XorPay / VMQ
+  participant Pay as WeChat / Alipay
   participant Notify as /api/pay/notify
   participant DB as MySQL
 
@@ -237,8 +237,8 @@ sequenceDiagram
 ```
 
 Notes:
-1. WeChat / Alipay each map to an enabled provider (`xorpay` or `vmq`)
-2. `notifyBaseUrl` must be publicly reachable or the provider will reject the order
+1. Clients choose WeChat or Alipay per channel; each can be enabled and configured in admin
+2. `notifyBaseUrl` must be publicly reachable or payment callbacks will fail
 3. Valid pending orders for the same user / plan / channel reuse the QR; expired ones are rebuilt
 4. Successful payment grants or extends membership according to plan duration
 
@@ -374,8 +374,7 @@ npm test
 
 | Path | Purpose |
 |---|---|
-| `POST /api/pay/notify/xorpay` | XorPay notify |
-| `GET|POST /api/pay/notify/vmq` | VMQ notify |
+| `/api/pay/notify/**` | WeChat Pay / Alipay async notify (verify then grant membership) |
 
 ---
 
@@ -403,7 +402,7 @@ Production checklist:
 1. **Single-origin process** — desktop, admin, H5, and payment callbacks share one Node service.
 2. **Ops via settings** — plans, payments, releases, mail, and trial policy live in MySQL and are editable in admin.
 3. **Central entitlements** — `summary(userId)` is the single source for plan, expiry, devices, and daily usage.
-4. **Pluggable payments** — channels (WeChat / Alipay) are decoupled from providers (XorPay / VMQ).
+4. **Configurable payment channels** — WeChat Pay and Alipay can be enabled separately; merchant credentials and notify URL are editable in admin.
 5. **Layered security** — separate token secrets; scrypt passwords; masked secret readback; audited admin actions.
 
 ---
